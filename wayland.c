@@ -72,15 +72,8 @@ csd_instantiate(struct wl_window *win)
     struct wayland *wayl = win->term->wl;
     xassert(wayl != NULL);
 
-    for (size_t i = 0; i < CSD_SURF_MINIMIZE; i++) {
+    for (size_t i = 0; i < CSD_SURF_COUNT; i++) {
         bool ret = wayl_win_subsurface_new(win, &win->csd.surface[i], true);
-        xassert(ret);
-    }
-
-    for (size_t i = CSD_SURF_MINIMIZE; i < CSD_SURF_COUNT; i++) {
-        bool ret = wayl_win_subsurface_new_with_custom_parent(
-            win, win->csd.surface[CSD_SURF_TITLE].surface.surf, &win->csd.surface[i],
-            true);
         xassert(ret);
     }
 

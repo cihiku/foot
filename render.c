@@ -2360,17 +2360,17 @@ get_csd_data(const struct terminal *term, enum csd_surface surf_idx)
     int remaining_width = term->width;
 
     const int button_close_width = remaining_width >= button_width ? button_width : 0;
-    remaining_width -= button_close_width;
+    remaining_width = roundf(scale * (roundf(remaining_width / scale) - roundf(button_close_width / scale)));
     const int button_close_start = remaining_width;
 
     const int button_maximize_width = remaining_width >= button_width &&
         term->window->wm_capabilities.maximize ? button_width : 0;
-    remaining_width -= button_maximize_width;
+    remaining_width = roundf(scale * (roundf(remaining_width / scale) - roundf(button_maximize_width / scale)));
     const int button_maximize_start = remaining_width;
 
     const int button_minimize_width = remaining_width >= button_width &&
         term->window->wm_capabilities.minimize ? button_width : 0;
-    remaining_width -= button_minimize_width;
+    remaining_width = roundf(scale * (roundf(remaining_width / scale) - roundf(button_minimize_width / scale)));
     const int button_minimize_start = remaining_width;
 
     /*
@@ -2389,16 +2389,19 @@ get_csd_data(const struct terminal *term, enum csd_surface surf_idx)
         scale * (roundf(title_height / scale) + roundf(term->height / scale)));
 
     switch (surf_idx) {
-    case CSD_SURF_TITLE:  return (struct csd_data){            0, -title_height,      term->width,      title_height};
+    case CSD_SURF_TITLE:  return (struct csd_data){            0, -title_height,  remaining_width,      title_height};
     case CSD_SURF_LEFT:   return (struct csd_data){-border_width, -title_height,     border_width, left_right_height};
     case CSD_SURF_RIGHT:  return (struct csd_data){  term->width, -title_height,     border_width, left_right_height};
     case CSD_SURF_TOP:    return (struct csd_data){-border_width,    top_offset, top_bottom_width,      border_width};
     case CSD_SURF_BOTTOM: return (struct csd_data){-border_width,  term->height, top_bottom_width,      border_width};
 
     /* Positioned relative to CSD_SURF_TITLE */
-    case CSD_SURF_MINIMIZE: return (struct csd_data){button_minimize_start, 0, button_minimize_width, title_height};
-    case CSD_SURF_MAXIMIZE: return (struct csd_data){button_maximize_start, 0, button_maximize_width, title_height};
-    case CSD_SURF_CLOSE:    return (struct csd_data){   button_close_start, 0,    button_close_width, title_height};
+    case CSD_SURF_MINIMIZE:
+        return (struct csd_data){button_minimize_start, -title_height, button_minimize_width, title_height};
+    case CSD_SURF_MAXIMIZE:
+        return (struct csd_data){button_maximize_start, -title_height, button_maximize_width, title_height};
+    case CSD_SURF_CLOSE:
+        return (struct csd_data){   button_close_start, -title_height,    button_close_width, title_height};
 
     case CSD_SURF_COUNT:
         break;
@@ -2533,6 +2536,14 @@ render_osd(struct terminal *term, const struct wayl_sub_surface *sub_surf,
     quirk_weston_subsurface_desync_off(sub_surf->sub);
 }
 
+static uint32_t
+get_csd_titlebar_color(const struct terminal *term)
+{
+    return term->conf->csd.color.title_set
+        ? term->conf->csd.color.title
+        : 0xffu << 24 | term->conf->colors_dark.fg;
+}
+
 static void
 render_csd_title(struct terminal *term, const struct csd_data *info,
                  struct buffer *buf)
@@ -2543,9 +2554,7 @@ render_csd_title(struct terminal *term, const struct csd_data *info,
     if (info->width == 0 || info->height == 0)
         return;
 
-    uint32_t bg = term->conf->csd.color.title_set
-        ? term->conf->csd.color.title
-        : 0xffu << 24 | term->conf->colors_dark.fg;
+    uint32_t bg = get_csd_titlebar_color(term);
     uint32_t fg = term->conf->csd.color.buttons_set
         ? term->conf->csd.color.buttons
         : term->conf->colors_dark.bg;
@@ -2942,8 +2951,8 @@ render_csd_button(struct terminal *term, enum csd_surface surf_idx,
             alpha = _color >> 24 | (_color >> 24 << 8);
         }
     } else {
-        _color = 0;
-        alpha = 0;
+        _color = get_csd_titlebar_color(term);
+        alpha = _color >> 24 | (_color >> 24 << 8);
     }
 
     if (!term->visual_focus)

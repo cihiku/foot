@@ -91,6 +91,8 @@
   if sent in very quick succession (for this to work correctly, **make
   sure `desktop-notifications.command` has `--print-id`**)
   ([#2472][2472]).
+* Long CSD titles overlapping the CSD buttons. Now the title is
+  truncated instead.
 
 [2472]: https://codeberg.org/dnkl/foot/issues/2472
 
