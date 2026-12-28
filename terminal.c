@@ -1079,8 +1079,20 @@ reload_fonts(struct terminal *term, bool resize_grid)
 
     options->scaling_filter = conf->tweak.fcft_filter;
     options->color_glyphs.format = PIXMAN_a8r8g8b8;
-    options->color_glyphs.srgb_decode =
-        wayl_do_linear_blending(term->wl, term->conf) != GAMMA_CORRECT_DISABLED;
+
+    switch (wayl_do_linear_blending(term->wl, term->conf)) {
+    case GAMMA_CORRECT_DISABLED:
+        options->color_glyphs.srgb_decode = FCFT_SRGB_DECODE_DISABLED;
+        break;
+
+    case GAMMA_CORRECT_GAMMA22:
+        options->color_glyphs.srgb_decode = FCFT_SRGB_DECODE_GAMMA22;
+        break;
+
+    case GAMMA_CORRECT_SRGB:
+        options->color_glyphs.srgb_decode = FCFT_SRGB_DECODE_SRGB;
+        break;
+    }
 
     if (shm_chain_bit_depth(term->render.chains.grid) >= SHM_BITS_10) {
         /*
