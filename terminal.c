@@ -2188,6 +2188,8 @@ term_reset(struct terminal *term, bool hard)
         /* Selection coordinates refer to the alt grid */
         selection_cancel(term);
         term->grid = &term->normal;
+        tll_free(term->alt.scroll_damage);
+        term_damage_view(term);
     }
 
     term->meta.esc_prefix = true;
