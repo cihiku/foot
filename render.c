@@ -4469,6 +4469,18 @@ tiocswinsz(struct terminal *term)
 }
 
 static void
+restore_selection_after_interactive_resize(struct terminal *term)
+{
+    if (term->grid != &term->normal)
+        return;
+
+    /* May have been cancelled, or replaced, during the resize */
+    selection_stop(term);
+    term->selection.kind = term->interactive_resizing.selection_kind;
+    term->selection.coords = term->interactive_resizing.selection_coords;
+}
+
+static void
 delayed_reflow_of_normal_grid(struct terminal *term)
 {
     if (term->interactive_resizing.grid == NULL)
@@ -4476,8 +4488,7 @@ delayed_reflow_of_normal_grid(struct terminal *term)
 
     xassert(term->interactive_resizing.new_rows > 0);
 
-    if (term->grid == &term->normal)
-        term->selection.coords = term->interactive_resizing.selection_coords;
+    restore_selection_after_interactive_resize(term);
 
     struct coord *const tracking_points[] = {
         &term->selection.coords.start,
@@ -4490,7 +4501,8 @@ delayed_reflow_of_normal_grid(struct terminal *term)
         term->interactive_resizing.grid, term,
         term->interactive_resizing.new_rows, term->normal.num_cols,
         term->interactive_resizing.old_screen_rows, term->rows,
-        term->selection.coords.end.row >= 0 ? ALEN(tracking_points) : 0,
+        term->grid == &term->normal && term->selection.coords.end.row >= 0
+            ? ALEN(tracking_points) : 0,
         tracking_points);
 
     /* Replace the current, truncated, "normal" grid with the
@@ -4836,6 +4848,21 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
         goto damage_view;
     }
 
+    if (term->grid == &term->alt)
+        selection_cancel(term);
+    else {
+        /*
+         * Don't cancel, but make sure there aren't any ongoing
+         * selections after the resize.
+         */
+        tll_foreach(term->wl->seats, it) {
+            if (it->item.kbd_focus == term)
+                selection_finalize(&it->item, term, it->item.selection_serial);
+        }
+
+        /* No seat may have had keyboard focus */
+        selection_stop(term);
+    }
 
     /*
      * Since text reflow is slow, don't do it *while* resizing. Only
@@ -4859,9 +4886,8 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
             *term->interactive_resizing.grid = term->normal;
 
             if (term->grid == &term->normal) {
+                term->interactive_resizing.selection_kind = term->selection.kind;
                 term->interactive_resizing.selection_coords = term->selection.coords;
-                term->selection.coords.start.row -= term->grid->view;
-                term->selection.coords.end.row -= term->grid->view;
             }
         } else {
             /* We'll replace the current temporary grid, with a new
@@ -4935,22 +4961,10 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
 
         term->normal = g;
         term->hide_cursor = true;
-    }
 
-    if (term->grid == &term->alt)
-        selection_cancel(term);
-    else {
-        /*
-         * Don't cancel, but make sure there aren't any ongoing
-         * selections after the resize.
-         */
-        tll_foreach(term->wl->seats, it) {
-            if (it->item.kbd_focus == term)
-                selection_finalize(&it->item, term, it->item.selection_serial);
-        }
-
-        /* No seat may have had keyboard focus */
-        selection_stop(term);
+        /* Selection is restored when doing the final reflow */
+        if (term->grid == &term->normal)
+            term->selection.coords = (struct range){{-1, -1}, {-1, -1}};
     }
 
     /* Ensure mouse col/row coordinates are still valid */
@@ -4991,7 +5005,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
             free(term->interactive_resizing.grid);
 
             term->hide_cursor = term->interactive_resizing.old_hide_cursor;
-            term->selection.coords = term->interactive_resizing.selection_coords;
+            restore_selection_after_interactive_resize(term);
 
             old_normal_rows = term->interactive_resizing.old_screen_rows;
 
