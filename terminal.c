@@ -4082,6 +4082,7 @@ term_print(struct terminal *term, char32_t wc, int width, bool insert_mode_disab
          * pad with spacers */
         for (size_t i = col; i < term->cols; i++)
             print_spacer(term, i, 0);
+        grid->cur_row->dirty = true;
 
         /* And force a line-wrap */
         grid->cursor.lcf = 1;
