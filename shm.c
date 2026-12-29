@@ -20,7 +20,9 @@
 #include "log.h"
 #include "debug.h"
 #include "macros.h"
+#include "srgb.h"
 #include "stride.h"
+#include "util.h"
 #include "xmalloc.h"
 
 #if !defined(MAP_UNINITIALIZED)
@@ -97,6 +99,10 @@ struct buffer_chain {
     size_t pix_instances;
     bool scrollable;
 
+    /* Render in 16-bit linear, and present an 8-bit copy encoded with
+       this transfer function */
+    enum gamma_correct self_encode;
+
     pixman_format_code_t pixman_fmt;
     enum wl_shm_format shm_format;
 
@@ -139,6 +145,7 @@ buffer_destroy_dont_close(struct buffer *buf)
     buf->pix = NULL;
     buf->wl_buf = NULL;
     buf->data = NULL;
+    buf->present_data = NULL;
 }
 
 static void
@@ -278,9 +285,15 @@ instantiate_offset(struct buffer_private *buf, off_t new_offset)
 
     mmapped = (uint8_t *)pool->real_mmapped + new_offset;
 
+    /* The presented copy, if any, is right after the render buffer */
+    const bool self_encode = buf->public.present_stride > 0;
+    const size_t present_offset = self_encode
+        ? (size_t)buf->public.stride * buf->public.height : 0;
+
     wl_buf = wl_shm_pool_create_buffer(
-        pool->wl_pool, new_offset,
-        buf->public.width, buf->public.height, buf->public.stride,
+        pool->wl_pool, new_offset + present_offset,
+        buf->public.width, buf->public.height,
+        self_encode ? buf->public.present_stride : buf->public.stride,
         buf->chain->shm_format);
 
     if (wl_buf == NULL) {
@@ -302,6 +315,8 @@ instantiate_offset(struct buffer_private *buf, off_t new_offset)
     }
 
     buf->public.data = mmapped;
+    buf->public.present_data = self_encode
+        ? (uint8_t *)mmapped + present_offset : NULL;
     buf->public.wl_buf = wl_buf;
     buf->public.pix = pix;
     buf->offset = new_offset;
@@ -340,20 +355,24 @@ get_new_buffers(struct buffer_chain *chain, size_t count,
      */
 
     int stride[count];
+    int present_stride[count];
     int sizes[count];
 
     size_t total_size = 0;
     for (size_t i = 0; i < count; i++) {
         stride[i] = stride_for_format_and_width(
             chain->pixman_fmt, widths[i]);
+        present_stride[i] = chain->self_encode != GAMMA_CORRECT_DISABLED
+            ? stride_for_format_and_width(PIXMAN_a8r8g8b8, widths[i]) : 0;
 
         if (min_stride_alignment > 0) {
             const size_t m = min_stride_alignment;
             stride[i] = (stride[i] + m - 1) / m * m;
+            present_stride[i] = (present_stride[i] + m - 1) / m * m;
         }
 
         xassert(min_stride_alignment == 0 || stride[i] % min_stride_alignment == 0);
-        sizes[i] = stride[i] * heights[i];
+        sizes[i] = (stride[i] + present_stride[i]) * heights[i];
         total_size += sizes[i];
     }
     if (total_size == 0)
@@ -504,6 +523,7 @@ get_new_buffers(struct buffer_chain *chain, size_t count,
                 .width = widths[i],
                 .height = heights[i],
                 .stride = stride[i],
+                .present_stride = present_stride[i],
                 .pix_instances = chain->pix_instances,
                 .age = 1234,  /* Force a full repaint */
             },
@@ -658,7 +678,8 @@ shm_can_scroll(const struct buffer *_buf)
 {
 #if __SIZEOF_POINTER__ == 8
     const struct buffer_private *buf = (const struct buffer_private *)_buf;
-    return can_punch_hole && max_pool_size > 0 && buf->scrollable;
+    return can_punch_hole && max_pool_size > 0 && buf->scrollable &&
+           buf->chain->self_encode == GAMMA_CORRECT_DISABLED;
 #else
     /* Not enough virtual address space in 32-bit */
     return false;
@@ -993,6 +1014,7 @@ shm_unref(struct buffer *_buf)
 struct buffer_chain *
 shm_chain_new(struct wayland *wayl, bool scrollable, size_t pix_instances,
               enum shm_bit_depth desired_bit_depth,
+              enum gamma_correct self_encode,
               void (*release_cb)(struct buffer *buf, void *data), void *cb_data)
 {
     pixman_format_code_t pixman_fmt = PIXMAN_a8r8g8b8;
@@ -1003,6 +1025,9 @@ shm_chain_new(struct wayland *wayl, bool scrollable, size_t pix_instances,
 
 #if defined(HAVE_PIXMAN_RGBA_16)
     static bool have_logged_16_fallback = false;
+
+    if (self_encode != GAMMA_CORRECT_DISABLED)
+        desired_bit_depth = SHM_BITS_8;
 
     if (desired_bit_depth == SHM_BITS_16) {
         if (wayl->shm_have_abgr161616) {
@@ -1063,6 +1088,11 @@ shm_chain_new(struct wayland *wayl, bool scrollable, size_t pix_instances,
         }
     }
 
+#if defined(HAVE_PIXMAN_RGBA_16)
+    if (self_encode != GAMMA_CORRECT_DISABLED)
+        pixman_fmt = PIXMAN_a16b16g16r16;
+#endif
+
     struct buffer_chain *chain = xmalloc(sizeof(*chain));
     *chain = (struct buffer_chain){
         .bufs = tll_init(),
@@ -1070,6 +1100,7 @@ shm_chain_new(struct wayland *wayl, bool scrollable, size_t pix_instances,
         .pix_instances = pix_instances,
         .scrollable = scrollable,
 
+        .self_encode = self_encode,
         .pixman_fmt = pixman_fmt,
         .shm_format = shm_fmt,
 
@@ -1107,4 +1138,70 @@ shm_chain_bit_depth(const struct buffer_chain *chain)
             ? SHM_BITS_16
 #endif
         : SHM_BITS_10;
+}
+
+#if defined(HAVE_PIXMAN_RGBA_16)
+static void
+encode_span(const uint8_t *encode, const uint64_t *src, uint32_t *dst, int n)
+{
+    for (int x = 0; x < n; x++) {
+        const uint64_t px = src[x];
+        const uint32_t r = (uint16_t)px;
+        const uint32_t g = (uint16_t)(px >> 16);
+        const uint32_t b = (uint16_t)(px >> 32);
+        const uint32_t a = (uint16_t)(px >> 48);
+
+        uint32_t r8, g8, b8;
+        const uint32_t a8 = a >> 8;
+
+        if (likely(a == 0xffff)) {
+            r8 = encode[r];
+            g8 = encode[g];
+            b8 = encode[b];
+        } else if (a == 0) {
+            r8 = g8 = b8 = 0;
+        } else {
+            /* Un-premultiply (linear) -> encode -> re-premultiply (sRGB) */
+            r8 = (encode[min(r * 0xffffu / a, 0xffffu)] * a8 + 127) / 255;
+            g8 = (encode[min(g * 0xffffu / a, 0xffffu)] * a8 + 127) / 255;
+            b8 = (encode[min(b * 0xffffu / a, 0xffffu)] * a8 + 127) / 255;
+        }
+
+        dst[x] = (a8 << 24) | (r8 << 16) | (g8 << 8) | b8;
+    }
+}
+#endif
+
+void
+shm_encode_present(struct buffer *buf, const pixman_region32_t *region)
+{
+#if defined(HAVE_PIXMAN_RGBA_16)
+    if (buf->present_data == NULL)
+        return;
+
+    const struct buffer_private *priv = (const struct buffer_private *)buf;
+    const uint8_t *encode = priv->chain->self_encode == GAMMA_CORRECT_SRGB
+        ? srgb_encode_16_to_8_table : gamma22_encode_16_to_8_table;
+
+    const pixman_box32_t whole = {0, 0, buf->width, buf->height};
+    const pixman_box32_t *rects = &whole;
+    int n_rects = 1;
+
+    if (region != NULL)
+        rects = pixman_region32_rectangles((pixman_region32_t *)region, &n_rects);
+
+    for (int i = 0; i < n_rects; i++) {
+        const int x1 = max(0, rects[i].x1);
+        const int y1 = max(0, rects[i].y1);
+        const int x2 = min(buf->width, rects[i].x2);
+        const int y2 = min(buf->height, rects[i].y2);
+
+        for (int y = y1; y < y2; y++) {
+            const uint8_t *src = (const uint8_t *)buf->data + (size_t)y * buf->stride;
+            uint8_t *dst = (uint8_t *)buf->present_data + (size_t)y * buf->present_stride;
+            encode_span(
+                encode, (const uint64_t *)src + x1, (uint32_t *)dst + x1, x2 - x1);
+        }
+    }
+#endif
 }

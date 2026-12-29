@@ -2134,6 +2134,7 @@ wayl_win_init(struct terminal *term, const char *token)
         xdg_toplevel_icon_v1_destroy(icon);
     }
 
+#if !defined(HAVE_PIXMAN_RGBA_16)
     if (term->conf->gamma_correct != GAMMA_CORRECT_DISABLED) {
         if (wayl->color_management.img_description != NULL) {
             xassert(wayl->color_management.manager != NULL);
@@ -2161,6 +2162,7 @@ wayl_win_init(struct terminal *term, const char *token)
             }
         }
     }
+#endif
 
     if (conf->csd.preferred == CONF_CSD_PREFER_NONE) {
         /* User specifically do *not* want decorations */
@@ -2707,6 +2709,7 @@ wayl_win_subsurface_new_with_custom_parent(
     }
 
     surf->surface.color_management = NULL;
+#if !defined(HAVE_PIXMAN_RGBA_16)
     if (win->term->conf->gamma_correct != GAMMA_CORRECT_DISABLED &&
         wayl->color_management.img_description != NULL)
     {
@@ -2719,6 +2722,7 @@ wayl_win_subsurface_new_with_custom_parent(
             surf->surface.color_management, wayl->color_management.img_description,
             WP_COLOR_MANAGER_V1_RENDER_INTENT_PERCEPTUAL);
     }
+#endif
 
     struct wl_subsurface *sub = wl_subcompositor_get_subsurface(
         wayl->sub_compositor, main_surface, parent);
@@ -2872,6 +2876,11 @@ wayl_activate(struct wayland *wayl, struct wl_window *win, const char *token)
 enum gamma_correct
 wayl_do_linear_blending(const struct wayland *wayl, const struct config *conf)
 {
+#if defined(HAVE_PIXMAN_RGBA_16)
+    /* Buffers are self-encoded; independent of the compositor */
+    return conf->gamma_correct;
+#else
     return wayl->color_management.img_description != NULL
         ? conf->gamma_correct : GAMMA_CORRECT_DISABLED;
+#endif
 }

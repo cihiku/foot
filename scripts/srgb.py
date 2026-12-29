@@ -105,6 +105,11 @@ def main() -> None:
     opts.h_output.write('    return gamma22_decode_8_to_8_table[v];\n')
     opts.h_output.write('}\n')
 
+    for name in ['srgb', 'gamma22']:
+        opts.h_output.write('\n')
+        opts.h_output.write(f'/* 16-bit linear input, 8-bit {name} output */\n')
+        opts.h_output.write(f'extern const uint8_t {name}_encode_16_to_8_table[65536];\n')
+
     opts.c_output.write('#include "srgb.h"\n')
     opts.c_output.write('\n')
 
@@ -127,6 +132,12 @@ def main() -> None:
     for i in range(256):
         opts.c_output.write(f'    {linear_table_gamma22[i] >> 8},\n')
     opts.c_output.write('};\n')
+
+    for name, encode in [('srgb', linear_to_srgb), ('gamma22', linear_to_gamma22)]:
+        opts.c_output.write(f'const uint8_t {name}_encode_16_to_8_table[65536] = {{\n')
+        for i in range(65536):
+            opts.c_output.write(f'    {int(encode(float(i) / 65535) * 255 + 0.5)},\n')
+        opts.c_output.write('};\n')
 
 if __name__ == '__main__':
     main()
