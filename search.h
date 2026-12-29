@@ -18,6 +18,9 @@ void search_find_next(struct terminal *term, enum search_direction direction);
 
 void search_selection_cancelled(struct terminal *term);
 
+/* Must be called when the grid has been resized */
+void search_grid_resized(struct terminal *term);
+
 struct search_match_iterator {
     struct terminal *term;
     struct coord start;

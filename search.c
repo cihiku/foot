@@ -179,6 +179,26 @@ search_selection_cancelled(struct terminal *term)
     render_refresh_search(term);
 }
 
+void
+search_grid_resized(struct terminal *term)
+{
+    /* The final reflow of an interactive resize is still to come */
+    if (!term->is_searching || term->interactive_resizing.grid != NULL)
+        return;
+
+    /* The selection has been translated to the new grid, and starts at
+     * the match */
+    const struct coord start = selection_get_start(term);
+
+    if (term->search.len > 0 && start.row >= 0) {
+        term->search.match = start;
+        term->search.match_len = term->search.len;
+    } else {
+        term->search.match = (struct coord){-1, -1};
+        term->search.match_len = 0;
+    }
+}
+
 static void
 search_update_selection(struct terminal *term, const struct range *match)
 {

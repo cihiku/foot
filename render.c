@@ -4528,6 +4528,7 @@ delayed_reflow_of_normal_grid(struct terminal *term)
 
     tll_free(term->normal.scroll_damage);
     sixel_reflow_grid(term, &term->normal);
+    search_grid_resized(term);
 
     if (term->grid == &term->normal) {
         term_damage_view(term);
@@ -5040,6 +5041,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
     term->rows = new_rows;
 
     sixel_reflow(term);
+    search_grid_resized(term);
 
     LOG_DBG("resized: grid: cols=%d, rows=%d "
             "(left-margin=%d, right-margin=%d, top-margin=%d, bottom-margin=%d)",
