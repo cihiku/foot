@@ -76,7 +76,8 @@ the foot command line
 *toplevel-tag*=_TAG_
 	Value to set the *toplevel-tag* property on the Wayland window
 	to. The compositor can use this value for session management,
-	window rules etc. Default: _not set_
+	window rules etc. Default: a value unique to each window
+	(_foot-PID-N_).
 
 *-m*,*--maximized*
 	Start in maximized mode. If both *--maximized* and *--fullscreen*

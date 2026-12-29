@@ -2109,19 +2109,28 @@ wayl_win_init(struct terminal *term, const char *token)
 
     xdg_toplevel_set_app_id(win->xdg_toplevel, conf->app_id);
 
-#if defined(HAVE_XDG_TOPLEVEL_TAG)
-    if (conf->toplevel_tag != NULL && conf->toplevel_tag[0] != '\0') {
-        if (wayl->toplevel_tag_manager != NULL) {
-            xdg_toplevel_tag_manager_v1_set_toplevel_tag(
-                wayl->toplevel_tag_manager, win->xdg_toplevel, conf->toplevel_tag);
+    const bool have_user_tag =
+        conf->toplevel_tag != NULL && conf->toplevel_tag[0] != '\0';
 
+    if (have_user_tag)
+        win->tag = xstrdup(conf->toplevel_tag);
+    else {
+        static unsigned count = 0;
+        win->tag = xasprintf("foot-%d-%u", (int)getpid(), ++count);
+    }
+
+#if defined(HAVE_XDG_TOPLEVEL_TAG)
+    if (wayl->toplevel_tag_manager != NULL) {
+        xdg_toplevel_tag_manager_v1_set_toplevel_tag(
+            wayl->toplevel_tag_manager, win->xdg_toplevel, win->tag);
+
+        if (have_user_tag) {
             /* TODO: the description is recommended to be the tag, but translated */
             xdg_toplevel_tag_manager_v1_set_toplevel_description(
-                wayl->toplevel_tag_manager, win->xdg_toplevel, conf->toplevel_tag);
-        } else {
-            LOG_WARN("compositor does not implement the xdg-toplevel-tag protocol");
+                wayl->toplevel_tag_manager, win->xdg_toplevel, win->tag);
         }
-    }
+    } else if (have_user_tag)
+        LOG_WARN("compositor does not implement the xdg-toplevel-tag protocol");
 #endif
 
     if (wayl->toplevel_icon_manager != NULL) {
@@ -2359,6 +2368,7 @@ wayl_win_destroy(struct wl_window *win)
 
     if (win->resize_timeout_fd >= 0)
         fdm_del(win->term->wl->fdm, win->resize_timeout_fd);
+    free(win->tag);
     free(win);
 }
 

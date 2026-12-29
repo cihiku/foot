@@ -83,6 +83,11 @@
 
 
 ### Changed
+
+* `toplevel-tag` now defaults to a value unique to each window
+  (`foot-PID-N`), instead of not being set.
+
+
 ### Deprecated
 ### Removed
 ### Fixed

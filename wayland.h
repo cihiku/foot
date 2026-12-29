@@ -408,6 +408,7 @@ struct wl_window {
     struct wayl_sub_surface overlay;
 
     struct wl_callback *frame_callback;
+    char *tag;  /* Toplevel tag; from conf, or auto-generated */
 
     tll(const struct monitor *) on_outputs; /* Outputs we're mapped on */
     tll(struct wl_url) urls;

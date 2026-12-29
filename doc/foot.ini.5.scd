@@ -455,7 +455,8 @@ empty string to be set, but it must be quoted: *KEY=""*
 *toplevel-tag*
 	Value to set the *toplevel-tag* property on the Wayland window
 	to. The compositor can use this value for session management,
-	window rules etc. Default: _not set_
+	window rules etc. Default: a value unique to each window
+	(_foot-PID-N_).
 
 *bold-text-in-bright*
 	Semi-boolean. When enabled, bold text is rendered in a brighter

@@ -39,7 +39,8 @@ terminal has terminated.
 *toplevel-tag*=_TAG_
 	Value to set the *toplevel-tag* property on the Wayland window
 	to. The compositor can use this value for session management,
-	window rules etc. Default: _not set_
+	window rules etc. Default: a value unique to each window
+	(_foot-PID-N_).
 
 *-w*,*--window-size-pixels*=_WIDTHxHEIGHT_
 	Set initial window width and height, in pixels. Default: _700x500_.
