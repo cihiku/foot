@@ -2468,7 +2468,7 @@ render_osd(struct terminal *term, const struct wayl_sub_surface *sub_surf,
     const size_t len = c32len(text);
     struct fcft_text_run *text_run = NULL;
     const struct fcft_glyph **glyphs = NULL;
-    const struct fcft_glyph *_glyphs[len];
+    const struct fcft_glyph *_glyphs[max(len, 1)];
     size_t glyph_count = 0;
 
     if (fcft_capabilities() & FCFT_CAPABILITY_TEXT_RUN_SHAPING) {
