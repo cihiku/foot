@@ -358,7 +358,6 @@ selection_find_word_boundary_left(const struct terminal *term, struct coord *pos
     char32_t c = r->cells[pos->col].wc;
 
     while (c >= CELL_SPACER) {
-        xassert(pos->col > 0);
         if (pos->col == 0)
             return;
         pos->col--;
@@ -403,7 +402,6 @@ selection_find_word_boundary_left(const struct terminal *term, struct coord *pos
 
         c = row->cells[next_col].wc;
         while (c >= CELL_SPACER) {
-            xassert(next_col > 0);
             if (--next_col < 0)
                 return;
             c = row->cells[next_col].wc;
@@ -447,7 +445,6 @@ selection_find_word_boundary_right(const struct terminal *term, struct coord *po
     char32_t c = r->cells[pos->col].wc;
 
     while (c >= CELL_SPACER) {
-        xassert(pos->col > 0);
         if (pos->col == 0)
             return;
         pos->col--;
@@ -1070,8 +1067,7 @@ set_pivot_point_for_block_and_char_wise(struct terminal *term,
         if (cell->wc < CELL_SPACER)
             break;
 
-        /* Multi-column chars don't cross rows */
-        xassert(pivot_start->col > 0);
+        /* The character's first cell may have been deleted */
         if (pivot_start->col == 0)
             break;
 
@@ -1120,11 +1116,6 @@ set_pivot_point_for_block_and_char_wise(struct terminal *term,
                 pivot_start->col++;
         }
     }
-
-    xassert(term->grid->rows[pivot_start->row & (term->grid->num_rows - 1)]->
-           cells[pivot_start->col].wc <= CELL_SPACER);
-    xassert(term->grid->rows[pivot_end->row & (term->grid->num_rows - 1)]->
-           cells[pivot_end->col].wc <= CELL_SPACER + 1);
 }
 
 void
@@ -1269,10 +1260,14 @@ selection_update(struct terminal *term, int col, int row)
      * multi-cell character, and then let the next step below move it
      * to the beginning of the multi-cell character.
      */
-    while (unlikely(row_start->cells[new_start.col].wc == CELL_SPACER)) {
+    while (unlikely(row_start->cells[new_start.col].wc == CELL_SPACER) &&
+           new_start.col > 0)
+    {
         new_start.col--;
     }
-    while (unlikely(row_end->cells[new_end.col].wc == CELL_SPACER)) {
+    while (unlikely(row_end->cells[new_end.col].wc == CELL_SPACER) &&
+           new_end.col > 0)
+    {
         new_end.col--;
     }
 
