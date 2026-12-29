@@ -2891,6 +2891,16 @@ UNITTEST
     xassert(term.selection.coords.end.row < 0);
     xassert(term.selection.kind == SELECTION_NONE);
 
+    /* Same, but selection doesn't have an end point yet */
+    term.selection.coords.start = (struct coord){.row = 3};
+    term.selection.coords.end = (struct coord){-1, -1};
+    term.selection.kind = SELECTION_CHAR_WISE;
+
+    populate_scrollback();
+    term_erase_scrollback(&term);
+    xassert(term.selection.coords.start.row < 0);
+    xassert(term.selection.kind == SELECTION_NONE);
+
     /*
      * Test case 3 - selection that does *not* touch the
      * scrollback. Verify the selection is *not* cancelled.
@@ -3120,7 +3130,7 @@ term_scroll_partial(struct terminal *term, struct scroll_region region, int rows
     xassert(rows <= region.end - region.start);
 
     /* Cancel selections that cannot be scrolled */
-    if (unlikely(term->selection.coords.end.row >= 0)) {
+    if (unlikely(term->selection.coords.start.row >= 0)) {
         /*
          * Selection is (partly) inside either the top or bottom
          * scrolling regions, or on (at least one) of the lines
@@ -3201,7 +3211,7 @@ term_scroll_reverse_partial(struct terminal *term,
     xassert(rows <= region.end - region.start);
 
     /* Cancel selections that cannot be scrolled */
-    if (unlikely(term->selection.coords.end.row >= 0)) {
+    if (unlikely(term->selection.coords.start.row >= 0)) {
         /*
          * Selection is (partly) inside either the top or bottom
          * scrolling regions, or on (at least one) of the lines

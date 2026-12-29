@@ -60,15 +60,16 @@ selection_get_start(const struct terminal *term)
 struct coord
 selection_get_end(const struct terminal *term)
 {
+    /* Selection has been started, but has no end point yet */
     if (term->selection.coords.end.row < 0)
-        return term->selection.coords.end;
+        return selection_get_start(term);
     return bounded(term->grid, term->selection.coords.end);
 }
 
 bool
 selection_on_rows(const struct terminal *term, int row_start, int row_end)
 {
-    xassert(term->selection.coords.end.row >= 0);
+    xassert(term->selection.coords.start.row >= 0);
 
     LOG_DBG("on rows: %d-%d, range: %d-%d (offset=%d)",
             term->selection.coords.start.row, term->selection.coords.end.row,
@@ -78,8 +79,8 @@ selection_on_rows(const struct terminal *term, int row_start, int row_end)
     row_end += term->grid->offset;
     xassert(row_end >= row_start);
 
-    const struct coord *start = &term->selection.coords.start;
-    const struct coord *end = &term->selection.coords.end;
+    const struct coord start = selection_get_start(term);
+    const struct coord end = selection_get_end(term);
 
     const struct grid *grid = term->grid;
     const int sb_start = grid->offset + term->rows;
@@ -90,9 +91,9 @@ selection_on_rows(const struct terminal *term, int row_start, int row_end)
     const int rel_row_end =
         grid_row_abs_to_sb_precalc_sb_start(grid, sb_start, row_end);
     int rel_sel_start =
-        grid_row_abs_to_sb_precalc_sb_start(grid, sb_start, start->row);
+        grid_row_abs_to_sb_precalc_sb_start(grid, sb_start, start.row);
     int rel_sel_end =
-        grid_row_abs_to_sb_precalc_sb_start(grid, sb_start, end->row);
+        grid_row_abs_to_sb_precalc_sb_start(grid, sb_start, end.row);
 
     if (rel_sel_start > rel_sel_end) {
         int tmp = rel_sel_start;
@@ -116,12 +117,12 @@ selection_on_rows(const struct terminal *term, int row_start, int row_end)
 void
 selection_scroll_up(struct terminal *term, int rows)
 {
-    xassert(term->selection.coords.end.row >= 0);
+    xassert(term->selection.coords.start.row >= 0);
 
     const int rel_row_start =
-        grid_row_abs_to_sb(term->grid, term->rows, term->selection.coords.start.row);
+        grid_row_abs_to_sb(term->grid, term->rows, selection_get_start(term).row);
     const int rel_row_end =
-        grid_row_abs_to_sb(term->grid, term->rows, term->selection.coords.end.row);
+        grid_row_abs_to_sb(term->grid, term->rows, selection_get_end(term).row);
     const int actual_start = min(rel_row_start, rel_row_end);
 
     if (actual_start - rows < 0) {
@@ -133,17 +134,16 @@ selection_scroll_up(struct terminal *term, int rows)
 void
 selection_scroll_down(struct terminal *term, int rows)
 {
-    xassert(term->selection.coords.end.row >= 0);
+    xassert(term->selection.coords.start.row >= 0);
 
     const struct grid *grid = term->grid;
-    const struct range *sel = &term->selection.coords;
 
     const int screen_end =
         grid_row_abs_to_sb(grid, term->rows, grid->offset + term->rows - 1);
     const int rel_row_start =
-        grid_row_abs_to_sb(term->grid, term->rows, sel->start.row);
+        grid_row_abs_to_sb(term->grid, term->rows, selection_get_start(term).row);
     const int rel_row_end =
-        grid_row_abs_to_sb(term->grid, term->rows, sel->end.row);
+        grid_row_abs_to_sb(term->grid, term->rows, selection_get_end(term).row);
     const int actual_end = max(rel_row_start, rel_row_end);
 
     if (actual_end > screen_end - rows) {
