@@ -25,6 +25,7 @@
 #include "log.h"
 #include "commands.h"
 #include "config.h"
+#include "dnd.h"
 #include "grid.h"
 #include "keymap.h"
 #include "kitty-keymap.h"
@@ -2585,6 +2586,8 @@ wl_pointer_leave(void *data, struct wl_pointer *wl_pointer,
             xassert(old_moused == win->term);
         }
 
+        dnd_button(old_moused, seat, serial, false);
+
         enum term_surface active_surface = old_moused->active_surface;
 
         old_moused->active_surface = TERM_SURF_NONE;
@@ -2839,6 +2842,9 @@ wl_pointer_motion(void *data, struct wl_pointer *wl_pointer,
                 seat->mouse.x - term->margins.left,
                 seat->kbd.shift, seat->kbd.alt, seat->kbd.ctrl);
         }
+
+        if (button == BTN_LEFT)
+            dnd_motion(term, seat);
         break;
     }
     }
@@ -3276,10 +3282,16 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
                     seat->mouse.x - term->margins.left,
                     seat->kbd.shift, seat->kbd.alt, seat->kbd.ctrl);
             }
+
+            if (button == BTN_LEFT && cursor_is_on_grid && !seat->kbd.shift)
+                dnd_button(term, seat, serial, true);
             break;
         }
 
         case WL_POINTER_BUTTON_STATE_RELEASED:
+            if (button == BTN_LEFT)
+                dnd_button(term, seat, serial, false);
+
             selection_finalize(seat, term, serial);
 
             if (send_to_client && !term_mouse_grabbed(term, seat)) {

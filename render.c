@@ -4354,6 +4354,32 @@ render_urls(struct terminal *term)
     }
 }
 
+void
+render_drag_icon(struct terminal *term, const struct wayl_sub_surface *surf,
+                 const char *text, uint8_t bg_alpha)
+{
+    char32_t *wide = ambstoc32(text);
+    if (wide == NULL)
+        return;
+
+    const float scale = term->scale;
+    const int x_ofs = roundf(20 * scale);  /* Not hidden by the pointer */
+    const int margin = roundf(3 * scale);
+    const int cols = min(max(c32swidth(wide, c32len(wide)), 1), term->cols);
+
+    int width = x_ofs + cols * term->cell_width + margin;
+    int height = term->cell_height + 2 * margin;
+    width = roundf(scale * ceilf(width / scale));
+    height = roundf(scale * ceilf(height / scale));
+
+    struct buffer *buf;
+    shm_get_many(term->render.chains.url, 1, &width, &height, &buf);
+    render_osd(
+        term, surf, term->fonts[0], buf, wide,
+        term->colors.fg, (uint32_t)bg_alpha << 24 | term->colors.bg, x_ofs);
+    free(wide);
+}
+
 static void
 render_update_title(struct terminal *term)
 {

@@ -832,6 +832,8 @@ struct terminal {
     tll(struct notification) queued_notifications;
     struct notification_icon notification_icons[32];
 
+    struct dnd *dnd;  /* Kitty drag-and-drop state, NULL until first used */
+
     char *foot_exe;
     char *cwd;
 

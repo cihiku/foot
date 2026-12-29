@@ -82,6 +82,8 @@ struct wl_clipboard {
     struct wl_data_source *data_source;
     struct wl_data_offer *data_offer;
     enum data_offer_mime_type mime_type;
+    char *mimes;  /* All offered types, space separated */
+    uint32_t source_actions;
     char *text;
     uint32_t serial;
 };

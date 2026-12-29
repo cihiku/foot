@@ -21,6 +21,11 @@ bool render_resize(
     struct terminal *term, int width, int height, uint8_t resize_options);
 
 void render_refresh(struct terminal *term);
+
+/* Text following the pointer during a drag-and-drop operation */
+void render_drag_icon(
+    struct terminal *term, const struct wayl_sub_surface *surf,
+    const char *text, uint8_t bg_alpha);
 void render_refresh_app_id(struct terminal *term);
 void render_refresh_icon(struct terminal *term);
 void render_refresh_csd(struct terminal *term);

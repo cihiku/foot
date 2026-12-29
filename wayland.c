@@ -26,6 +26,7 @@
 #include "log.h"
 
 #include "config.h"
+#include "dnd.h"
 #include "terminal.h"
 #include "ime.h"
 #include "input.h"
@@ -166,6 +167,7 @@ seat_destroy(struct seat *seat)
     if (seat == NULL)
         return;
 
+    dnd_seat_destroy(seat);
     tll_free(seat->mouse.buttons);
     key_binding_remove_seat(seat->wayl->key_binding_manager, seat);
 
@@ -222,6 +224,7 @@ seat_destroy(struct seat *seat)
         wl_seat_release(seat->wl_seat);
 
     ime_reset_pending(seat);
+    free(seat->clipboard.mimes);
     free(seat->clipboard.text);
     free(seat->primary.text);
     free(seat->pointer.last_custom_xcursor);

@@ -289,6 +289,7 @@ vtlib = static_library(
 
 pgolib = static_library(
   'pgolib',
+  'dnd.c', 'dnd.h',
   'grid.c', 'grid.h',
   'selection.c', 'selection.h',
   'terminal.c', 'terminal.h',

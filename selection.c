@@ -19,6 +19,7 @@
 #include "char32.h"
 #include "commands.h"
 #include "config.h"
+#include "dnd.h"
 #include "debug.h"
 #include "extract.h"
 #include "grid.h"
@@ -1848,9 +1849,9 @@ done:
     return true;
 }
 
-static void
-send_clipboard_or_primary(struct seat *seat, int fd, const char *selection,
-                          const char *source_name)
+void
+selection_send(struct fdm *fdm, int fd, const char *data, size_t len,
+               const char *source_name)
 {
     /* Make it NONBLOCK:ing right away - we don't want to block if the
      * initial attempt to send the data synchronously fails */
@@ -1862,19 +1863,18 @@ send_clipboard_or_primary(struct seat *seat, int fd, const char *selection,
         return;
     }
 
-    size_t len = selection != NULL ? strlen(selection) : 0;
     size_t async_idx = 0;
 
-    switch (async_write(fd, selection, len, &async_idx)) {
+    switch (async_write(fd, data, len, &async_idx)) {
     case ASYNC_WRITE_REMAIN: {
         struct clipboard_send *ctx = xmalloc(sizeof(*ctx));
         *ctx = (struct clipboard_send) {
-            .data = xstrdup(&selection[async_idx]),
+            .data = xmemdup(&data[async_idx], len - async_idx),
             .len = len - async_idx,
             .idx = 0,
         };
 
-        if (fdm_add(seat->wayl->fdm, fd, EPOLLOUT, &fdm_send, ctx))
+        if (fdm_add(fdm, fd, EPOLLOUT, &fdm_send, ctx))
             return;
 
         free(ctx->data);
@@ -1892,6 +1892,15 @@ send_clipboard_or_primary(struct seat *seat, int fd, const char *selection,
     }
 
     close(fd);
+}
+
+static void
+send_clipboard_or_primary(struct seat *seat, int fd, const char *selection,
+                          const char *source_name)
+{
+    selection_send(
+        seat->wayl->fdm, fd, selection,
+        selection != NULL ? strlen(selection) : 0, source_name);
 }
 
 static void
@@ -2667,6 +2676,9 @@ data_offer_reset(struct wl_clipboard *clipboard)
         clipboard->data_offer = NULL;
     }
 
+    free(clipboard->mimes);
+    clipboard->mimes = NULL;
+    clipboard->source_actions = 0;
     clipboard->window = NULL;
     clipboard->mime_type = DATA_OFFER_MIME_UNSET;
 }
@@ -2676,12 +2688,26 @@ offer(void *data, struct wl_data_offer *wl_data_offer, const char *mime_type)
 {
     struct seat *seat = data;
     select_mime_type_for_offer(mime_type, &seat->clipboard.mime_type);
+
+    /* Skip types that can't be represented in the list */
+    for (const char *c = mime_type; *c != '\0'; c++) {
+        if (*c <= ' ' || *c >= 0x7f)
+            return;
+    }
+
+    char *old = seat->clipboard.mimes;
+    seat->clipboard.mimes = old != NULL
+        ? xstrjoin3(old, " ", mime_type) : xstrdup(mime_type);
+    free(old);
 }
 
 static void
 source_actions(void *data, struct wl_data_offer *wl_data_offer,
                 uint32_t source_actions)
 {
+    struct seat *seat = data;
+    seat->clipboard.source_actions = source_actions;
+
 #if defined(_DEBUG) && LOG_ENABLE_DBG
     char actions_as_string[1024];
     size_t idx = 0;
@@ -2764,6 +2790,14 @@ enter(void *data, struct wl_data_device *wl_data_device, uint32_t serial,
 
     xassert(offer == seat->clipboard.data_offer);
 
+    tll_foreach(wayl->terms, it) {
+        if (term_surface_kind(it->item, surface) == TERM_SURF_GRID &&
+            dnd_drop_enter(it->item, seat, serial, x, y))
+        {
+            return;
+        }
+    }
+
     if (seat->clipboard.mime_type == DATA_OFFER_MIME_UNSET)
         goto reject_offer;
 
@@ -2800,6 +2834,7 @@ static void
 leave(void *data, struct wl_data_device *wl_data_device)
 {
     struct seat *seat = data;
+    dnd_drop_leave(seat);
     seat->clipboard.window = NULL;
 }
 
@@ -2807,6 +2842,7 @@ static void
 motion(void *data, struct wl_data_device *wl_data_device, uint32_t time,
        wl_fixed_t x, wl_fixed_t y)
 {
+    dnd_drop_motion(data, x, y);
 }
 
 struct dnd_context {
@@ -2837,7 +2873,17 @@ drop(void *data, struct wl_data_device *wl_data_device)
 {
     struct seat *seat = data;
 
-    xassert(seat->clipboard.window != NULL);
+    if (dnd_drop(seat)) {
+        data_offer_reset(&seat->clipboard);
+        return;
+    }
+
+    if (seat->clipboard.window == NULL) {
+        /* Client stopped accepting drops, after having accepted this one */
+        data_offer_reset(&seat->clipboard);
+        return;
+    }
+
     struct terminal *term = seat->clipboard.window->term;
 
     struct wl_clipboard *clipboard = &seat->clipboard;

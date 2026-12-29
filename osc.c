@@ -12,6 +12,7 @@
 #include "log.h"
 #include "base64.h"
 #include "config.h"
+#include "dnd.h"
 #include "macros.h"
 #include "notify.h"
 #include "selection.h"
@@ -1495,6 +1496,10 @@ osc_dispatch(struct terminal *term)
 
     case 66:  /* text-size protocol (kitty) */
         kitty_text_size(term, string);
+        break;
+
+    case 72:  /* Kitty drag-and-drop */
+        dnd_osc(term, string);
         break;
 
     case 99:  /* Kitty notifications */

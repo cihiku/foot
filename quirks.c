@@ -28,7 +28,7 @@ is_weston(void)
 void
 quirk_weston_subsurface_desync_on(struct wl_subsurface *sub)
 {
-    if (!is_weston())
+    if (sub == NULL || !is_weston())
         return;
 
     wl_subsurface_set_desync(sub);
@@ -37,7 +37,7 @@ quirk_weston_subsurface_desync_on(struct wl_subsurface *sub)
 void
 quirk_weston_subsurface_desync_off(struct wl_subsurface *sub)
 {
-    if (!is_weston())
+    if (sub == NULL || !is_weston())
         return;
 
     wl_subsurface_set_sync(sub);

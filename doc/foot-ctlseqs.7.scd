@@ -754,6 +754,10 @@ All _OSC_ sequences begin with *\\E]*, sometimes abbreviated _OSC_.
 |  \\E] 66 ; _params_ ; text \\E\\ 
 :  kitty
 :  Text sizing protocol (only 'w', width, supported)
+|  \\E] 72 ; _params_ ; _payload_ \\E\\ 
+:  kitty
+:  Drag-and-drop protocol. Transferring files to/from remote machines,
+   and image drag icons are not supported.
 |  \\E] 99 ; _params_ ; _payload_ \\E\\ 
 :  kitty
 :  Desktop notification; uses *desktop-notifications.command* in

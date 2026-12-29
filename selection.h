@@ -16,6 +16,10 @@ void selection_finalize(
     struct seat *seat, struct terminal *term, uint32_t serial);
 void selection_dirty_cells(struct terminal *term);
 void selection_cancel(struct terminal *term);
+
+/* Writes data to, and closes, fd. Asynchronously, if necessary */
+void selection_send(struct fdm *fdm, int fd, const char *data, size_t len,
+                    const char *source_name);
 void selection_extend(
     struct seat *seat, struct terminal *term,
     int col, int row, enum selection_kind kind);

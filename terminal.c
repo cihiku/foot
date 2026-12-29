@@ -26,6 +26,7 @@
 #include "async.h"
 #include "commands.h"
 #include "config.h"
+#include "dnd.h"
 #include "debug.h"
 #include "emoji-variation-sequences.h"
 #include "extract.h"
@@ -1854,6 +1855,7 @@ term_destroy(struct terminal *term)
         }
     }
 
+    dnd_destroy(term);
     del_utmp_record(term->conf, term->reaper, term->ptmx);
 
     fdm_del(term->fdm, term->selection.auto_scroll.fd);
@@ -2165,6 +2167,7 @@ term_reset(struct terminal *term, bool hard)
     term_set_app_id(term, NULL);
 
     term_set_user_mouse_cursor(term, NULL);
+    dnd_reset(term);
 
     term->modify_other_keys_2 = false;
     memset(term->normal.kitty_kbd.flags, 0, sizeof(term->normal.kitty_kbd.flags));
