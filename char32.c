@@ -384,7 +384,8 @@ ac32tombs(const char32_t *src)
         }
 
         if (bytes + rc > allocated) {
-            allocated *= 2;
+            while (bytes + rc > allocated)
+                allocated *= 2;
             ret = xrealloc(ret, allocated);
             out = &ret[bytes];
         }
@@ -402,6 +403,20 @@ ac32tombs(const char32_t *src)
 err:
     free(ret);
     return NULL;
+}
+
+UNITTEST
+{
+    if (setlocale(LC_CTYPE, "en_US.UTF-8") == NULL)
+        return;
+
+    /* More than twice the initial allocation */
+    char *mb = ac32tombs(U"漢😀");
+    xassert(mb != NULL);
+    xassert(strcmp(mb, "漢😀") == 0);
+    free(mb);
+
+    setlocale(LC_CTYPE, "C");
 }
 
 UNITTEST
