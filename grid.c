@@ -1018,6 +1018,9 @@ grid_resize_and_reflow(
                 width = (old + 1)->wc - CELL_SPACER + 1;
             }
 
+            /* Wide characters may have been truncated by the old grid's edge */
+            width = min(width, old_cols - c);
+
             /*
              * Check if character fits, if not, emit spacers, and push
                the character to the next row */
