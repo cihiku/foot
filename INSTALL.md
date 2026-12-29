@@ -45,7 +45,7 @@ subprojects.
 * wayland (_client_ and _cursor_ libraries)
 * xkbcommon
 * utf8proc (_optional_, needed for grapheme clustering)
-* basu or libsystemd (_optional_, needed for accessibility)
+* libsystemd (_optional_, needed for accessibility)
 * libutempter (_optional_, needed for utmp logging on Linux)
 * ulog (_optional_, needed for utmp logging on FreeBSD)
 * [fcft](https://codeberg.org/dnkl/fcft) [^1]
@@ -149,7 +149,7 @@ Available compile-time options:
 | `-Ddocs`                             | feature | `auto`                  | Builds and install documentation                                                | scdoc               |
 | `-Dtests`                            | bool    | `true`                  | Build tests (adds a `ninja test` build target)                                  | None                |
 | `-Dime`                              | bool    | `true`                  | Enables IME support                                                             | None                |
-| `-Daccessibility`                    | feature | `auto`                  | Enables accessibility (AT-SPI) support                                          | basu or libsystemd  |
+| `-Daccessibility`                    | feature | `auto`                  | Enables accessibility (AT-SPI) support                                          | libsystemd          |
 | `-Dgrapheme-clustering`              | feature | `auto`                  | Enables grapheme clustering                                                     | libutf8proc         |
 | `-Dterminfo`                         | feature | `enabled`               | Build and install terminfo files                                                | tic (ncurses)       |
 | `-Ddefault-terminfo`                 | string  | `foot`                  | Default value of `TERM`                                                         | None                |

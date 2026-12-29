@@ -27,7 +27,7 @@
         (pkgs.foot.override { inherit fcft; }).overrideAttrs (old: {
           version = "1.29.0-dev";
           src = self;
-          buildInputs = old.buildInputs ++ [ pkgs.basu ];
+          buildInputs = old.buildInputs ++ [ pkgs.systemdLibs ];
         });
     in
     {

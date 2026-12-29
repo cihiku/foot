@@ -159,17 +159,9 @@ if utf8proc.found()
   add_project_arguments('-DFOOT_GRAPHEME_CLUSTERING=1', language: 'c')
 endif
 
-sd_bus = dependency('', required: false)
-if not get_option('accessibility').disabled()
-  sd_bus = dependency('basu', required: false)
-  if sd_bus.found()
-    add_project_arguments('-DHAVE_BASU=1', language: 'c')
-  else
-    sd_bus = dependency('libsystemd', required: get_option('accessibility'))
-  endif
-endif
+libsystemd = dependency('libsystemd', required: get_option('accessibility'))
 
-if sd_bus.found()
+if libsystemd.found()
   add_project_arguments('-DFOOT_A11Y_ENABLED=1', language: 'c')
 endif
 
@@ -332,7 +324,7 @@ endif
 
 executable(
   'foot',
-  sd_bus.found() ? ['a11y.c'] : [], 'a11y.h',
+  libsystemd.found() ? ['a11y.c'] : [], 'a11y.h',
   'async.c', 'async.h',
   'box-drawing.c', 'box-drawing.h',
   'config.c', 'config.h',
@@ -361,7 +353,7 @@ executable(
   'xkbcommon-vmod.h',
   srgb_funcs, wl_proto_src + wl_proto_headers, version,
   dependencies: [math, threads, libepoll, pixman, wayland_client, wayland_cursor, xkb, fontconfig, utf8proc,
-                 tllist, fcft, sd_bus],
+                 tllist, fcft, libsystemd],
   link_with: pgolib,
   install: true)
 
@@ -459,7 +451,7 @@ summary(
     'Documentation': scdoc.found(),
     'Themes': get_option('themes'),
     'IME': get_option('ime'),
-    'Accessibility': sd_bus.found(),
+    'Accessibility': libsystemd.found(),
     'Grapheme clustering': utf8proc.found(),
     'utmp backend': utmp_backend,
     'utmp helper default path': utmp_default_helper_path,

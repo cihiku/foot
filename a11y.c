@@ -10,12 +10,7 @@
 
 #include <sys/epoll.h>
 
-#if defined(HAVE_BASU)
- #include <basu/sd-bus.h>
-#else
- #include <systemd/sd-bus.h>
-#endif
-
+#include <systemd/sd-bus.h>
 #include <tllist.h>
 
 #define LOG_MODULE "a11y"

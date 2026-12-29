@@ -82,7 +82,7 @@
   2.2 function.
 * Accessibility: the visible text of each window is now exposed over
   AT-SPI, when enabled in the desktop (`org.a11y.Status`). Requires
-  _basu_ or _libsystemd_, see the `-Daccessibility` meson option.
+  _libsystemd_, see the `-Daccessibility` meson option.
 
 
 ### Changed
