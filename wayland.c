@@ -25,6 +25,7 @@
 #define LOG_ENABLE_DBG 0
 #include "log.h"
 
+#include "a11y.h"
 #include "config.h"
 #include "dnd.h"
 #include "terminal.h"
@@ -2225,6 +2226,7 @@ wayl_win_init(struct terminal *term, const char *token)
         break;
     }
 
+    win->a11y = a11y_window_new(wayl->a11y, win);
     return win;
 
 out:
@@ -2240,6 +2242,9 @@ wayl_win_destroy(struct wl_window *win)
         return;
 
     struct terminal *term = win->term;
+
+    a11y_window_destroy(win->a11y);
+    win->a11y = NULL;
 
     if (win->csd.move_timeout_fd != -1)
         close(win->csd.move_timeout_fd);

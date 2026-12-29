@@ -29,6 +29,7 @@
 #define LOG_MODULE "render"
 #define LOG_ENABLE_DBG 0
 #include "log.h"
+#include "a11y.h"
 #include "box-drawing.h"
 #include "char32.h"
 #include "config.h"
@@ -3775,6 +3776,8 @@ grid_render(struct terminal *term)
 
     wl_surface_attach(term->window->surface.surf, buf->wl_buf, 0, 0);
     wl_surface_commit(term->window->surface.surf);
+
+    a11y_window_rendered(term->window->a11y);
 }
 
 static void
@@ -4395,6 +4398,8 @@ render_update_title(struct terminal *term)
 
     xdg_toplevel_set_title(term->window->xdg_toplevel, title);
     free(copy);
+
+    a11y_window_title_changed(term->window->a11y);
 }
 
 static void

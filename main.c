@@ -20,6 +20,7 @@
 #define LOG_ENABLE_DBG 0
 #include "log.h"
 
+#include "a11y.h"
 #include "config.h"
 #include "fdm.h"
 #include "foot-features.h"
@@ -597,6 +598,7 @@ main(int argc, char *const *argv)
     struct reaper *reaper = NULL;
     struct key_binding_manager *key_binding_manager = NULL;
     struct wayland *wayl = NULL;
+    struct a11y *a11y = NULL;
     struct renderer *renderer = NULL;
     struct terminal *term = NULL;
     struct server *server = NULL;
@@ -662,6 +664,8 @@ main(int argc, char *const *argv)
     if ((renderer = render_init(fdm, wayl)) == NULL)
         goto out;
 
+    wayl->a11y = a11y = a11y_init(fdm);
+
     if (!as_server && (term = term_init(
                            &conf, fdm, reaper, wayl, get_foot_exe(), cwd, token, pty_path,
                            argc, argv, NULL, foot_argc, foot_argv,
@@ -726,6 +730,7 @@ out:
     shm_fini();
     render_destroy(renderer);
     wayl_destroy(wayl);
+    a11y_destroy(a11y);
     key_binding_manager_destroy(key_binding_manager);
     reaper_destroy(reaper);
     fdm_signal_del(fdm, SIGUSR1);

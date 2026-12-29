@@ -80,6 +80,9 @@
   values map to `gamma22`. Use `srgb` if your compositor uses the sRGB
   piece-wise decode/encode function, rather than the more common gamma
   2.2 function.
+* Accessibility: the visible text of each window is now exposed over
+  AT-SPI, when enabled in the desktop (`org.a11y.Status`). Requires
+  _basu_ or _libsystemd_, see the `-Daccessibility` meson option.
 
 
 ### Changed

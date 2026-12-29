@@ -24,10 +24,11 @@
             mesonFlags = old.mesonFlags ++ [ "-Dsvg-backend=nanosvg" ];
           });
         in
-        (pkgs.foot.override { inherit fcft; }).overrideAttrs {
+        (pkgs.foot.override { inherit fcft; }).overrideAttrs (old: {
           version = "1.29.0-dev";
           src = self;
-        };
+          buildInputs = old.buildInputs ++ [ pkgs.basu ];
+        });
     in
     {
       packages = forAllSystems (system: rec {

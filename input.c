@@ -23,6 +23,7 @@
 #define LOG_MODULE "input"
 #define LOG_ENABLE_DBG 0
 #include "log.h"
+#include "a11y.h"
 #include "commands.h"
 #include "config.h"
 #include "dnd.h"
@@ -716,6 +717,7 @@ keyboard_enter(void *data, struct wl_keyboard *wl_keyboard, uint32_t serial,
             seat->name, (void *)wl_keyboard, serial, (void *)surface);
 
     term_kbd_focus_in(term);
+    a11y_window_focus_changed(win->a11y);
     seat->kbd_focus = term;
     seat->selection_serial = serial;
 }
@@ -803,6 +805,8 @@ keyboard_leave(void *data, struct wl_keyboard *wl_keyboard, uint32_t serial,
         seat->pointer.hidden = false;
         term_xcursor_update_for_seat(old_focused, seat);
         term_kbd_focus_out(old_focused);
+        if (old_focused->window != NULL)
+            a11y_window_focus_changed(old_focused->window->a11y);
     } else {
         /*
          * Sway bug - under certain conditions we get a

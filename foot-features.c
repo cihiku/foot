@@ -16,6 +16,12 @@ const char version_and_features[] =
     " -ime"
 #endif
 
+#if defined(FOOT_A11Y_ENABLED) && FOOT_A11Y_ENABLED
+    " +a11y"
+#else
+    " -a11y"
+#endif
+
 #if defined(FOOT_GRAPHEME_CLUSTERING) && FOOT_GRAPHEME_CLUSTERING
     " +graphemes"
 #else

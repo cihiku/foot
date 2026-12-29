@@ -409,6 +409,7 @@ struct wl_window {
 
     struct wl_callback *frame_callback;
     char *tag;  /* Toplevel tag; from conf, or auto-generated */
+    struct a11y_window *a11y;
 
     tll(const struct monitor *) on_outputs; /* Outputs we're mapped on */
     tll(struct wl_url) urls;
@@ -458,6 +459,7 @@ struct terminal;
 struct wayland {
     struct fdm *fdm;
     struct key_binding_manager *key_binding_manager;
+    struct a11y *a11y;
 
     int fd;
 
