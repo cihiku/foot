@@ -1,5 +1,6 @@
 #include "a11y.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <math.h>
@@ -9,6 +10,7 @@
 #include <unistd.h>
 
 #include <sys/epoll.h>
+#include <sys/timerfd.h>
 
 #include <systemd/sd-bus.h>
 #include <tllist.h>
@@ -30,6 +32,10 @@
 
 #define PATH_PREFIX "/org/a11y/atspi/accessible/"
 #define PATH_NULL "/org/a11y/atspi/null"
+
+/* Limits, to prevent D-Bus peers from starving foot, or exhausting memory */
+#define MAX_MESSAGES 32       /* Processed before pausing for 1ms */
+#define MAX_QUEUED_WRITES 256
 
 /* Values from atspi-constants.h */
 enum { ROLE_FRAME = 23, ROLE_TERMINAL = 60, ROLE_APPLICATION = 75 };
@@ -85,20 +91,24 @@ struct a11y_window {
     struct text next;  /* Scratch buffer */
     struct layout layout;
     bool focused;      /* Last state sent */
+    bool stale;        /* Text events were skipped; bus not keeping up */
 };
 
 struct connection {
     sd_bus *bus;
     int fd;
-    bool pollout;
+    int events;  /* Registered with FDM */
+    int budget;  /* Messages left to process before pausing */
 };
 
 struct a11y {
     struct fdm *fdm;
     struct connection session;
     struct connection atspi;
+    int pause_fd;   /* Timer, ends the pause */
     bool enabled;   /* org.a11y.Status.IsEnabled */
     bool embedded;  /* Registered with the AT-SPI registry */
+    bool stale;     /* At least one window is stale */
     struct node root;
     char *desktop_name;
     char *desktop_path;
@@ -827,6 +837,14 @@ static const sd_bus_vtable text_vtable[] = {
         "org.a11y.atspi.Event." class, member, "siiva{sv}",             \
         detail, detail1, detail2, __VA_ARGS__, 0)
 
+static bool
+write_queue_is_full(sd_bus *bus)
+{
+    uint64_t queued = 0;
+    return sd_bus_get_n_queued_write(bus, &queued) >= 0 &&
+        queued >= MAX_QUEUED_WRITES;
+}
+
 static void
 emit_text_changed(struct node *node, const char *detail,
                   const struct text *text, int start, int end)
@@ -844,6 +862,13 @@ a11y_window_rendered(struct a11y_window *win)
 {
     if (win == NULL || !win->a11y->embedded)
         return;
+
+    /* If the bus isn't keeping up, fdm_hook() calls us again when it is */
+    win->stale = write_queue_is_full(win->a11y->atspi.bus);
+    if (win->stale) {
+        win->a11y->stale = true;
+        return;
+    }
 
     text_update(&win->next, win->win->term);
 
@@ -967,6 +992,7 @@ window_unregister(struct a11y_window *win)
     text_free(&win->text);
     text_free(&win->next);
     win->focused = false;
+    win->stale = false;
 }
 
 struct a11y_window *
@@ -1026,6 +1052,19 @@ fdm_bus(struct fdm *fdm, int fd, int events, void *data)
 }
 
 static bool
+fdm_pause(struct fdm *fdm, int fd, int events, void *data)
+{
+    struct a11y *a11y = data;
+
+    uint64_t unused;
+    if (read(fd, &unused, sizeof(unused)) < 0)
+        return errno == EAGAIN;
+
+    a11y->session.budget = a11y->atspi.budget = MAX_MESSAGES;
+    return true;
+}
+
+static bool
 connection_add(struct a11y *a11y, struct connection *conn, sd_bus *bus)
 {
     /* sd-bus closes its FD when disconnected; FDM needs one that's still open */
@@ -1038,7 +1077,8 @@ connection_add(struct a11y *a11y, struct connection *conn, sd_bus *bus)
         return false;
     }
 
-    *conn = (struct connection){.bus = bus, .fd = fd};
+    *conn = (struct connection){
+        .bus = bus, .fd = fd, .events = EPOLLIN, .budget = MAX_MESSAGES};
     return true;
 }
 
@@ -1060,22 +1100,48 @@ connection_dispatch(struct a11y *a11y, struct connection *conn)
     if (conn->bus == NULL)
         return true;
 
-    int r;
-    while ((r = sd_bus_process(conn->bus, NULL)) > 0)
-        ;
+    int r = 0;
+    bool blocked = false;
+
+    while (conn->budget > 0) {
+        /* Don't accept more requests when the replies aren't being read */
+        blocked =
+            write_queue_is_full(conn->bus) &&
+            poll(&(struct pollfd){.fd = conn->fd, .events = POLLOUT}, 1, 0) == 0;
+
+        if (blocked || (r = sd_bus_process(conn->bus, NULL)) <= 0)
+            break;
+
+        /* FDM only sees signals (e.g. SIGCHLD) when no FD is ready; a
+         * busy bus must not prevent that */
+        if (--conn->budget == 0) {
+            timerfd_settime(
+                a11y->pause_fd, 0,
+                &(struct itimerspec){.it_value = {.tv_nsec = 1000000}}, NULL);
+        }
+    }
 
     if (r < 0) {
         LOG_WARN("D-Bus connection lost: %s", strerror(-r));
         return false;
     }
 
-    const bool pollout = sd_bus_get_events(conn->bus) & POLLOUT;
-    if (pollout != conn->pollout) {
-        if (pollout)
-            fdm_event_add(a11y->fdm, conn->fd, EPOLLOUT);
-        else
-            fdm_event_del(a11y->fdm, conn->fd, EPOLLOUT);
-        conn->pollout = pollout;
+    int events = 0;
+    if (conn->budget > 0) {
+        if (!blocked)
+            events |= EPOLLIN;
+
+        if (blocked || (a11y->stale && conn == &a11y->atspi) ||
+            (sd_bus_get_events(conn->bus) & POLLOUT))
+        {
+            events |= EPOLLOUT;
+        }
+    }
+
+    if (events != conn->events) {
+        fdm_event_add(a11y->fdm, conn->fd, events);
+        fdm_event_del(a11y->fdm, conn->fd, conn->events & ~events);
+        conn->events = events;
     }
 
     return true;
@@ -1085,6 +1151,7 @@ static void
 atspi_disconnect(struct a11y *a11y)
 {
     a11y->embedded = false;
+    a11y->stale = false;
 
     tll_foreach(a11y->windows, it)
         window_unregister(it->item);
@@ -1108,6 +1175,15 @@ fdm_hook(struct fdm *fdm, void *data)
         connection_close(a11y, &a11y->session);
     }
 
+    if (a11y->stale && !write_queue_is_full(a11y->atspi.bus)) {
+        a11y->stale = false;
+
+        tll_foreach(a11y->windows, it) {
+            if (it->item->stale)
+                a11y_window_rendered(it->item);
+        }
+    }
+
     if (!connection_dispatch(a11y, &a11y->atspi))
         atspi_disconnect(a11y);
 }
@@ -1124,6 +1200,8 @@ HANDLER(on_embedded)
         return 0;
     }
 
+    free(a11y->desktop_name);
+    free(a11y->desktop_path);
     a11y->desktop_name = xstrdup(name);
     a11y->desktop_path = xstrdup(path);
     a11y->embedded = true;
@@ -1136,14 +1214,40 @@ HANDLER(on_embedded)
     return 0;
 }
 
-HANDLER(on_connected)
+static int
+embed(struct a11y *a11y)
 {
-    struct a11y *a11y = userdata;
-
     return sd_bus_call_method_async(
         a11y->atspi.bus, NULL, "org.a11y.atspi.Registry",
         "/org/a11y/atspi/accessible/root", "org.a11y.atspi.Socket", "Embed",
         &on_embedded, a11y, "(so)", NODE_REF(a11y->atspi.bus, &a11y->root));
+}
+
+HANDLER(on_registry_owner_changed)
+{
+    struct a11y *a11y = userdata;
+    const char *new_owner;
+
+    int r = sd_bus_message_read(m, "sss", NULL, NULL, &new_owner);
+    if (r < 0)
+        return r;
+
+    /* A restarted registry doesn't know about us */
+    return new_owner[0] != '\0' && a11y->embedded ? embed(a11y) : 0;
+}
+
+HANDLER(on_connected)
+{
+    struct a11y *a11y = userdata;
+
+    int r = sd_bus_add_match_async(
+        a11y->atspi.bus, NULL,
+        "type='signal',sender='org.freedesktop.DBus',"
+        "interface='org.freedesktop.DBus',member='NameOwnerChanged',"
+        "arg0='org.a11y.atspi.Registry'",
+        &on_registry_owner_changed, NULL, a11y);
+
+    return r < 0 ? r : embed(a11y);
 }
 
 static void
@@ -1263,7 +1367,7 @@ a11y_init(struct fdm *fdm)
 {
     struct a11y *a11y = xcalloc(1, sizeof(*a11y));
     a11y->fdm = fdm;
-    a11y->session.fd = a11y->atspi.fd = -1;
+    a11y->session.fd = a11y->atspi.fd = a11y->pause_fd = -1;
     a11y->root = (struct node){.type = NODE_APPLICATION, .a11y = a11y};
     xsnprintf(a11y->root.path, sizeof(a11y->root.path), PATH_PREFIX "root");
 
@@ -1284,6 +1388,9 @@ a11y_init(struct fdm *fdm)
 
     /* The service may be started, or restarted, at any time */
     if (!fdm_hook_add(fdm, &fdm_hook, a11y, FDM_HOOK_PRIORITY_LOW) ||
+        (a11y->pause_fd = timerfd_create(
+            CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK)) < 0 ||
+        !fdm_add(fdm, a11y->pause_fd, EPOLLIN, &fdm_pause, a11y) ||
         sd_bus_match_signal_async(
             bus, NULL, "org.a11y.Bus", "/org/a11y/bus",
             "org.freedesktop.DBus.Properties", "PropertiesChanged",
@@ -1313,6 +1420,7 @@ a11y_destroy(struct a11y *a11y)
     fdm_hook_del(a11y->fdm, &fdm_hook, FDM_HOOK_PRIORITY_LOW);
     atspi_disconnect(a11y);
     connection_close(a11y, &a11y->session);
+    fdm_del(a11y->fdm, a11y->pause_fd);
     tll_free(a11y->windows);
     free(a11y);
 }
