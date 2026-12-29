@@ -3169,6 +3169,13 @@ term_scroll_partial(struct terminal *term, struct scroll_region region, int rows
         erase_line(term, row);
     }
 
+    /* Non-scrolling rows have moved, but the view has not */
+    if (unlikely(!view_follows &&
+                 (region.start > 0 || region.end < term->rows)))
+    {
+        term_damage_view(term);
+    }
+
     term->grid->cur_row = grid_row(term->grid, term->grid->cursor.point.row);
 
 #if defined(_DEBUG)
@@ -3263,6 +3270,13 @@ term_scroll_reverse_partial(struct terminal *term,
 
     if (unlikely(view_sb_start_distance > offset_sb_start_distance))
         term_damage_view(term);
+
+    /* Non-scrolling rows have moved, but the view has not */
+    else if (unlikely(!view_follows &&
+                      (region.start > 0 || region.end < term->rows)))
+    {
+        term_damage_view(term);
+    }
 
     term->grid->cur_row = grid_row(term->grid, term->grid->cursor.point.row);
 
