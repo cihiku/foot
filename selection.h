@@ -14,6 +14,8 @@ void selection_start(
 void selection_update(struct terminal *term, int col, int row);
 void selection_finalize(
     struct seat *seat, struct terminal *term, uint32_t serial);
+/* Ends an ongoing selection, without copying it, and wraps its row numbers */
+void selection_stop(struct terminal *term);
 void selection_dirty_cells(struct terminal *term);
 void selection_cancel(struct terminal *term);
 

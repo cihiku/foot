@@ -4948,6 +4948,9 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
             if (it->item.kbd_focus == term)
                 selection_finalize(&it->item, term, it->item.selection_serial);
         }
+
+        /* No seat may have had keyboard focus */
+        selection_stop(term);
     }
 
     /* Ensure mouse col/row coordinates are still valid */

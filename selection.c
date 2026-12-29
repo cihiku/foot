@@ -1571,6 +1571,18 @@ selection_extend(struct seat *seat, struct terminal *term,
 //static const struct zwp_primary_selection_source_v1_listener primary_selection_source_listener;
 
 void
+selection_stop(struct terminal *term)
+{
+    selection_stop_scroll_timer(term);
+    term->selection.ongoing = false;
+
+    if (term->selection.coords.start.row >= 0)
+        term->selection.coords.start.row &= term->grid->num_rows - 1;
+    if (term->selection.coords.end.row >= 0)
+        term->selection.coords.end.row &= term->grid->num_rows - 1;
+}
+
+void
 selection_finalize(struct seat *seat, struct terminal *term, uint32_t serial)
 {
     if (!term->selection.ongoing)
@@ -1578,17 +1590,10 @@ selection_finalize(struct seat *seat, struct terminal *term, uint32_t serial)
 
     LOG_DBG("selection finalize");
 
-    selection_stop_scroll_timer(term);
-    term->selection.ongoing = false;
+    selection_stop(term);
 
     if (term->selection.coords.start.row < 0 || term->selection.coords.end.row < 0)
         return;
-
-    xassert(term->selection.coords.start.row != -1);
-    xassert(term->selection.coords.end.row != -1);
-
-    term->selection.coords.start.row &= (term->grid->num_rows - 1);
-    term->selection.coords.end.row &= (term->grid->num_rows - 1);
 
     switch (term->conf->selection_target) {
     case SELECTION_TARGET_NONE:
