@@ -20,6 +20,12 @@ enum resize_options {
 bool render_resize(
     struct terminal *term, int width, int height, uint8_t resize_options);
 
+/*
+ * Replaces the temporary grid used during an interactive resize, if
+ * any. It only has the visible rows, and thus can't be searched
+ */
+void delayed_reflow_of_normal_grid(struct terminal *term);
+
 void render_refresh(struct terminal *term);
 
 /* Text following the pointer during a drag-and-drop operation */

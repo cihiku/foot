@@ -133,6 +133,8 @@ search_begin(struct terminal *term)
 {
     LOG_DBG("search: begin");
 
+    delayed_reflow_of_normal_grid(term);
+
     search_cancel_keep_selection(term);
     selection_cancel(term);
 
@@ -669,6 +671,8 @@ add_wchars(struct terminal *term, char32_t *src, size_t count)
 void
 search_add_chars(struct terminal *term, const char *src, size_t count)
 {
+    delayed_reflow_of_normal_grid(term);
+
     size_t chars = mbsntoc32(NULL, src, count, 0);
     if (chars == (size_t)-1) {
         LOG_ERRNO("failed to convert %.*s to Unicode", (int)count, src);
@@ -1427,6 +1431,8 @@ search_input(struct seat *seat, struct terminal *term,
 {
     LOG_DBG("search: input: sym=%d/0x%x, mods=0x%08x, consumed=0x%08x",
             sym, sym, mods, consumed);
+
+    delayed_reflow_of_normal_grid(term);
 
     enum xkb_compose_status compose_status = seat->kbd.xkb_compose_state != NULL
       ? xkb_compose_state_get_status(seat->kbd.xkb_compose_state)

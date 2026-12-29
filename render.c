@@ -4480,7 +4480,7 @@ restore_selection_after_interactive_resize(struct terminal *term)
     term->selection.coords = term->interactive_resizing.selection_coords;
 }
 
-static void
+void
 delayed_reflow_of_normal_grid(struct terminal *term)
 {
     if (term->interactive_resizing.grid == NULL)
