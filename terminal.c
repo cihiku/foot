@@ -2185,8 +2185,9 @@ term_reset(struct terminal *term, bool hard)
     };
 
     if (term->grid == &term->alt) {
-        term->grid = &term->normal;
+        /* Selection coordinates refer to the alt grid */
         selection_cancel(term);
+        term->grid = &term->normal;
     }
 
     term->meta.esc_prefix = true;
